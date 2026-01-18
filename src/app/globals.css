@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  /* Architectural Palette: Warm & Physical */
+  --color-canvas: #fbfbf9;
+  --color-grid: #e5e5e1;
+
+  /* Ink System */
+  --color-ink-primary: #1a1a1a;
+  --color-ink-secondary: #6b6b66;
+  --color-ink-tertiary: #a3a39e;
+
+  /* Note Palette: Premium Tinted Stationery */
+  --color-note-almond: #fef3c7; /* Amber-100 */
+  --color-note-clay: #fee2e2; /* Red-100 */
+  --color-note-sage: #dcfce7; /* Green-100 */
+  --color-note-sky: #dbeafe; /* Blue-100 */
+  --color-note-pearl: #f3e8ff; /* Purple-100 */
+
+  /* UI Logic */
+  --radius-paper: 2px;
+
+  /* Shadows: Layered & Ambient */
+  --shadow-tactile: 0 1px 2px rgba(0, 0, 0, 0.05),
+    0 8px 30px -4px rgba(0, 0, 0, 0.03);
+  --shadow-floating: 0 20px 50px -12px rgba(0, 0, 0, 0.08),
+    0 10px 20px -5px rgba(0, 0, 0, 0.04);
+}
+
+/* Base Styles */
+@layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Custom Grid Background */
+  .bg-grid-dots {
+    background-image: radial-gradient(var(--color-grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+}
+
+/* Fluid Transitions */
+.transition-tactile {
+  transition: all 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.premium-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.premium-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 4px;
+  margin-left: 2px; /* Space from content */
+}
+
+.premium-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-ink-tertiary);
+  opacity: 0.2;
+  border-radius: 10px;
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  transition: background 0.3s ease;
+  cursor: pointer;
+}
+
+.premium-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--color-ink-secondary);
+  cursor: pointer;
+}
