@@ -125,7 +125,7 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                     </button>
                   </div>
                   <p className="text-[11px] text-stone-400">
-                    This is how you will appear on public boards.
+                    This is how your identity will appear across all boards.
                   </p>
                 </div>
 

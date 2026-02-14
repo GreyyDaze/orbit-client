@@ -360,6 +360,7 @@ export default function BoardHeader({
       <ActivityPanel
         isOpen={showActivity}
         onClose={() => setShowActivity(false)}
+        boardId={boardId}
       />
     </>
   );

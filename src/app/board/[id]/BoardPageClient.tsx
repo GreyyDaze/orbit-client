@@ -11,6 +11,7 @@ import { BoardCanvas } from "@/components/board/BoardCanvas";
 import { Note } from "@/components/board/Note";
 import BoardHeader from "@/components/BoardHeader";
 import { NOTE_COLORS, BACKEND_COLOR_MAP, INV_COLOR_MAP, type NoteColor } from "@/utils/constants";
+import { toast } from "sonner";
 import { 
   useBoard, 
   useNotes, 
@@ -132,7 +133,21 @@ export default function BoardPage() {
   }, [isBoardAdmin, safeBoard?.is_claimed, safeBoard?.creator_ghost]);
 
   // Handle Private/Auth Enforcements
-  const isPrivateAccess = (boardError as any)?.response?.status === 403 || (safeBoard && !safeBoard.is_public && !isBoardAdmin && !(user && safeBoard.invites?.some((i: any) => i.email === user.email)));
+  const [isBoardDeleted, setIsBoardDeleted] = useState(false);
+  
+  useEffect(() => {
+    const handleDeleted = (e: any) => {
+      if (e.detail?.boardId === id) {
+        setIsBoardDeleted(true);
+      }
+    };
+    window.addEventListener('board-deleted', handleDeleted);
+    return () => window.removeEventListener('board-deleted', handleDeleted);
+  }, [id]);
+
+  const boardErrorCode = (boardError as any)?.code;
+  const isBoardNotFound = (boardError as any)?.status === 404 || boardErrorCode === 'board_not_found' || isBoardDeleted;
+  const isPrivateAccess = (boardError as any)?.status === 403 || boardErrorCode === 'private_board' || (safeBoard && !safeBoard.is_public && !isBoardAdmin && !(user && safeBoard.invites?.some((i: any) => i.email === user.email)));
   
   // Management Lock: Only owner can rename or change settings
   const isManagementLocked = safeBoard?.is_claimed && !isClaimedByMe;
@@ -146,6 +161,20 @@ export default function BoardPage() {
   // Management vs Contribution:
   // - Management: renaming board, changing visibility, revoking links. (Owner only)
   // - Contribution: add note, upvote note, delete OWN note. (Allowed on Public boards)
+
+  useEffect(() => {
+    const handleRejected = (e: any) => {
+      const myGhostId = getGhostID();
+      const isMe = (user && e.detail?.email === user.email) || (e.detail?.ghostId === myGhostId);
+      
+      if (isMe) {
+        setRequestStatus('IDLE');
+        toast.error("Access request was denied by the owner.");
+      }
+    };
+    window.addEventListener('access-rejected', handleRejected);
+    return () => window.removeEventListener('access-rejected', handleRejected);
+  }, [user]);
 
   useEffect(() => {
     if (shouldPromptAuthForAdmin) {
@@ -168,6 +197,30 @@ export default function BoardPage() {
   const updateBoardMutation = useUpdateBoard(id, adminToken || undefined);
   const deleteBoardMutation = useDeleteBoard(id, adminToken || undefined);
   const upvoteNoteMutation = useUpvoteNote(id, adminToken || undefined);
+
+  // Request Entry State
+  const [requestStatus, setRequestStatus] = useState<'IDLE' | 'LOADING' | 'SUCCESS' | 'ERROR'>('IDLE');
+  const handleRequestEntry = async () => {
+    if (!user) {
+      setIsAuthOpen(true);
+      setAuthMode('login');
+      return;
+    }
+
+    setRequestStatus('LOADING');
+    try {
+      await api.requestAccess(id, { 
+        email: user.email,
+        message: `User ${user.username || 'Anonymous'} requested access via email.` 
+      });
+      setRequestStatus('SUCCESS');
+      toast.success("Request sent! The owner will review your access.");
+    } catch (err: any) {
+      console.error("Request access failed:", err);
+      setRequestStatus('ERROR');
+      toast.error(err.message || "Failed to send request.");
+    }
+  };
 
   // Real-time Updates
   useBoardSocket(id);
@@ -220,16 +273,12 @@ export default function BoardPage() {
 
       const note = safeNotes.find((n: any) => n.id === noteId);
       if (note) {
-        // Center the note
-        // Canvas Translation Logic: To center content at (x,y), we translate canvas by (-x + screenCenter)
-        // Note is approx 300x300, so we offset by half that (150) to center properly
         const screenCenterX = window.innerWidth / 2;
-        const screenCenterY = (window.innerHeight - 64) / 2; // Subtract header height approx
+        const screenCenterY = (window.innerHeight - 64) / 2;
         
         canvasX.set(-note.position_x + screenCenterX - 150);
         canvasY.set(-note.position_y + screenCenterY - 150);
 
-        // Highlight interactions
         const nextZ = maxZIndex + 1;
         setMaxZIndex(nextZ);
         setNoteZIndices(prev => ({ ...prev, [noteId]: nextZ }));
@@ -247,7 +296,6 @@ export default function BoardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 400);
 
-  // Listen for 'find-in-board' from Header
   useEffect(() => {
     const handleFind = (e: any) => {
       setSearchQuery(e.detail?.query || '');
@@ -256,7 +304,6 @@ export default function BoardPage() {
     return () => window.removeEventListener('find-in-board', handleFind);
   }, []);
 
-  // Server-side search results fetch
   useEffect(() => {
     const fetchMatches = async () => {
       if (!debouncedSearch) {
@@ -272,7 +319,7 @@ export default function BoardPage() {
         const response = await api.getNotes(id, { 
           search: debouncedSearch, 
           adminToken: adminToken || undefined,
-          paginate: false // Spatial highlighting needs ALL matching IDs
+          paginate: false
         });
         const results = Array.isArray(response) ? response : (response.results || []);
         const matches = results.map((n: any) => n.id);
@@ -293,7 +340,7 @@ export default function BoardPage() {
 
   useEffect(() => {
     const handleCycle = (e: any) => {
-        const direction = e.detail?.direction; // 'next' or 'prev'
+        const direction = e.detail?.direction;
         if (matchedNoteIds.length === 0) return;
 
         let nextIndex = currentMatchIndex;
@@ -309,13 +356,9 @@ export default function BoardPage() {
     };
 
     window.addEventListener('cycle-find-match', handleCycle);
-    
-    return () => {
-        window.removeEventListener('cycle-find-match', handleCycle);
-    };
+    return () => window.removeEventListener('cycle-find-match', handleCycle);
   }, [matchedNoteIds, currentMatchIndex, maxZIndex, canvasX, canvasY]);
 
-  // Helper to focus
   const focusOnNote = (noteId: string) => {
       const note = safeNotes.find((n: any) => n.id === noteId);
       if (note) {
@@ -325,7 +368,6 @@ export default function BoardPage() {
         canvasX.set(-note.position_x + screenCenterX - 150);
         canvasY.set(-note.position_y + screenCenterY - 150);
         
-        // Highlight
         const nextZ = maxZIndex + 1;
         setMaxZIndex(nextZ);
         setNoteZIndices(prev => ({ ...prev, [noteId]: nextZ }));
@@ -344,9 +386,7 @@ export default function BoardPage() {
   const handleEntropy = async () => {
     const promises = safeNotes
       .map((note: any) => {
-        // Only allow scattering personal notes OR if we are the board admin
         if (!note.is_author && !isBoardAdmin) return null;
-
         const noiseX = (Math.random() - 0.5) * 500;
         const noiseY = (Math.random() - 0.5) * 500;
         return api.updateNote(note.id, {
@@ -362,37 +402,26 @@ export default function BoardPage() {
 
   const handleReorganize = async () => {
     if (!safeNotes.length) return;
-    
-    // Sort all notes by upvotes in descending order
     const sortedNotes = [...safeNotes].sort((a: any, b: any) => (b.upvotes || 0) - (a.upvotes || 0));
-    
     const COLS = Math.ceil(Math.sqrt(sortedNotes.length));
     const SPACING_X = 300;
     const SPACING_Y = 300;
-    
-    // Calculate center offset to keep grid centered
     const gridWidth = (COLS - 1) * SPACING_X;
     
     const promises = sortedNotes
       .map((note: any, index: number) => {
-        // We can reorganize notes we authored OR if we are the board admin
         if (!note.is_author && !isBoardAdmin) return null;
-
         const col = index % COLS;
         const row = Math.floor(index / COLS);
         const x = (col * SPACING_X) - (gridWidth / 2);
         const y = (row * SPACING_Y);
-        
-        return api.updateNote(note.id, {
-          position_x: x,
-          position_y: y
-        }, id, adminToken || undefined);
+        return api.updateNote(note.id, { position_x: x, position_y: y }, id, adminToken || undefined);
       })
       .filter(p => p !== null);
 
     await Promise.all(promises);
     refetchNotes();
-    handleResetView(); // Auto-center after organize
+    handleResetView();
   };
 
   const handleInteraction = (noteId: string) => {
@@ -417,8 +446,6 @@ export default function BoardPage() {
     });
   };
 
-
-
   const updateNotePosition = (noteId: string, x: number, y: number) => {
     updateNoteMutation.mutate({ id: noteId, position_x: x, position_y: y });
   };
@@ -430,10 +457,7 @@ export default function BoardPage() {
   const toggleAnonymous = (noteId: string) => {
     const note = safeNotes.find((n: any) => n.id === noteId);
     if (note) {
-      updateNoteMutation.mutate({
-        id: noteId,
-        is_anonymous_to_public: !note.is_anonymous_to_public
-      });
+      updateNoteMutation.mutate({ id: noteId, is_anonymous_to_public: !note.is_anonymous_to_public });
     }
   };
 
@@ -442,7 +466,6 @@ export default function BoardPage() {
   };
 
   const upvoteNote = (noteId: string) => {
-    // Upvoting allowed on all public boards, or if you have access to private ones
     if (isContributionLocked) return;
     upvoteNoteMutation.mutate(noteId);
   };
@@ -471,19 +494,6 @@ export default function BoardPage() {
 
   const handleDelete = async () => {
     await deleteBoardMutation.mutateAsync();
-    
-    // Clean up local history
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('recent_boards');
-      if (saved) {
-        let recent = JSON.parse(saved);
-        recent = recent.filter((b: any) => b.id !== id);
-        localStorage.setItem('recent_boards', JSON.stringify(recent));
-      }
-      localStorage.removeItem(`my_notes_${id}`);
-      localStorage.removeItem(`admin_token_${id}`);
-    }
-
     router.push('/');
   };
 
@@ -586,8 +596,8 @@ export default function BoardPage() {
           </AnimatePresence>
         </BoardCanvas>
 
-        {/* Global Error Overlay (Failed to load) */}
-        {(boardError || notesError) && (
+        {/* Workspace Disrupted Overlay (404/Deleted) */}
+        {isBoardNotFound && (
           <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -611,23 +621,44 @@ export default function BoardPage() {
                  </div>
               </div>
 
-              <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-ink-primary mb-3">Workspace Disrupted</h2>
+              <h2 className="text-xs font-bold uppercase tracking-[0.3em] text-ink-primary mb-3">
+                {isBoardDeleted ? 'Workspace Dissolved' : 'Workspace Disrupted'}
+              </h2>
               <p className="text-xs text-ink-tertiary leading-relaxed mb-8 max-w-[200px] mx-auto italic font-serif">
-                "The signal was lost in the void. We couldn't reconstruct your workspace at this time."
+                {isBoardDeleted 
+                  ? '"The curator has dissolved this space. All notes have returned to the void."'
+                  : '"The signal was lost in the void. We couldn\'t reconstruct your workspace at this time."'
+                }
               </p>
               
-              <button 
-                onClick={() => { refetchBoard(); refetchNotes(); }}
-                className="w-full py-4 bg-ink-primary text-white text-[10px] font-bold uppercase tracking-[0.2em] rounded-sm hover:shadow-floating transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-              >
-                Reconnect Orbit
-              </button>
+              {isBoardDeleted ? (
+                <Link 
+                  href="/"
+                  className="w-full py-4 bg-ink-primary text-white text-[10px] font-bold uppercase tracking-[0.2em] rounded-sm hover:shadow-floating transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+                >
+                  Return to Orbit
+                </Link>
+              ) : (
+                <button 
+                  onClick={() => { 
+                    if (typeof window !== 'undefined') {
+                      window.location.reload();
+                    } else {
+                      refetchBoard(); 
+                      refetchNotes(); 
+                    }
+                  }}
+                  className="w-full py-4 bg-ink-primary text-white text-[10px] font-bold uppercase tracking-[0.2em] rounded-sm hover:shadow-floating transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+                >
+                  Reconnect Orbit
+                </button>
+              )}
             </motion.div>
           </motion.div>
         )}
 
-        {/* Access Denied Overlay (403/Private) */}
-        {isPrivateAccess && !boardError && (
+        {/* Restricted Zone Overlay (403/Private) */}
+        {isPrivateAccess && !isBoardNotFound && (
           <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -659,10 +690,14 @@ export default function BoardPage() {
 
               <div className="flex flex-col gap-3">
                 <button 
-                  onClick={() => setIsAuthOpen(true)}
-                  className="h-14 bg-ink-primary text-white text-[10px] font-bold uppercase tracking-[0.2em] rounded-sm hover:shadow-floating transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+                  onClick={handleRequestEntry}
+                  disabled={requestStatus === 'LOADING' || requestStatus === 'SUCCESS'}
+                  className="h-14 bg-ink-primary text-white text-[10px] font-bold uppercase tracking-[0.2em] rounded-sm hover:shadow-floating transition-all active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Request Entry
+                  {requestStatus === 'LOADING' ? 'Sending Request...' : 
+                   requestStatus === 'SUCCESS' ? 'Request Sent' : 
+                   requestStatus === 'ERROR' ? 'Try Again' : 
+                   !user ? 'Sign in to Request' : 'Request Entry'}
                 </button>
                 <Link 
                   href="/" 

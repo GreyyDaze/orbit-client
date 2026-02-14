@@ -124,7 +124,10 @@ async function fetchWithAuth(endpoint: string, options: RequestOptions = {}): Pr
       }
     }
 
-    throw new Error(errorData.detail || `API Error: ${response.status}`);
+    const error: any = new Error(errorData.detail || `API Error: ${response.status}`);
+    error.code = errorData.code;
+    error.status = response.status;
+    throw error;
   }
 
   if (response.status === 204) {
@@ -152,10 +155,10 @@ export const api = {
   
   verifyOtp: (email: string, code: string, ghostId: string) =>
     fetchWithAuth('/identity/otp-verify/', { method: 'POST', body: { email, code, ghost_id: ghostId } }),
-    
+  
   logout: (refreshToken: string) =>
     fetchWithAuth('/identity/logout/', { method: 'POST', body: { refresh: refreshToken } }),
-    
+  
   refreshToken: (refresh: string) =>
     fetchWithAuth('/identity/refresh/', { method: 'POST', body: { refresh } }),
 
@@ -165,23 +168,23 @@ export const api = {
   // --- Boards ---
   getBoard: (id: string, adminToken?: string) => 
     fetchWithAuth(`/workspace/boards/${id}/`, { token: adminToken }),
-    
+  
   updateBoard: (id: string, data: any, adminToken?: string) =>
     fetchWithAuth(`/workspace/boards/${id}/`, { method: 'PATCH', body: data, token: adminToken }),
-    
+  
   createBoard: (data: { title?: string; is_public?: boolean }) =>
     fetchWithAuth('/workspace/boards/', { method: 'POST', body: data }),
 
   // Ownership & Discovery
   claimBoard: (id: string, adminToken?: string) =>
     fetchWithAuth(`/workspace/boards/${id}/claim/`, { method: 'POST', token: adminToken }),
-    
+  
   revokeLink: (id: string, adminToken?: string) =>
     fetchWithAuth(`/workspace/boards/${id}/revoke-link/`, { method: 'POST', token: adminToken }),
-    
+  
   getDiscoveryBoards: (params?: string) =>
     fetchWithAuth(`/workspace/boards/discover/?${params || ''}`),
-    
+  
   getMyBoards: () => fetchWithAuth('/workspace/boards/my-boards/'),
   
   getBoardHistory: () => fetchWithAuth('/workspace/boards/history/'),
@@ -200,6 +203,20 @@ export const api = {
 
   getInvitedBoards: () => fetchWithAuth('/workspace/boards/invited/'),
 
+  // Access Requests
+  requestAccess: (boardId: string, data: { email?: string; message?: string }) =>
+    fetchWithAuth(`/workspace/boards/${boardId}/request-access/`, { method: 'POST', body: data }),
+
+  getAccessRequests: (boardId: string, adminToken?: string) =>
+    fetchWithAuth(`/workspace/boards/${boardId}/access-requests/`, { token: adminToken }),
+
+  handleAccessRequest: (boardId: string, requestId: number, status: 'APPROVED' | 'REJECTED', adminToken?: string) =>
+    fetchWithAuth(`/workspace/boards/${boardId}/access-requests/`, { 
+      method: 'PATCH', 
+      body: { request_id: requestId, status }, 
+      token: adminToken 
+    }),
+
   // --- Notes ---
   getNotes: (boardId: string, options?: { adminToken?: string; search?: string; paginate?: boolean }) => {
     let url = `/workspace/notes/?board=${boardId}`;
@@ -208,20 +225,22 @@ export const api = {
     return fetchWithAuth(url, { token: options?.adminToken });
   },
 
-  getCreatedNotes: (search?: string, paginate: boolean = true) => {
+  getCreatedNotes: (search?: string, paginate: boolean = true, boardId?: string) => {
     let url = `/workspace/notes/created-by-me/`;
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (!paginate) params.append('paginate', 'false');
+    if (boardId) params.append('board', boardId);
     const qs = params.toString();
     return fetchWithAuth(`${url}${qs ? `?${qs}` : ''}`);
   },
   
-  getUpvotedNotes: (search?: string, paginate: boolean = true) => {
+  getUpvotedNotes: (search?: string, paginate: boolean = true, boardId?: string) => {
     let url = `/workspace/notes/upvoted-by-me/`;
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (!paginate) params.append('paginate', 'false');
+    if (boardId) params.append('board', boardId);
     const qs = params.toString();
     return fetchWithAuth(`${url}${qs ? `?${qs}` : ''}`);
   },

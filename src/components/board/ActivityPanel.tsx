@@ -23,9 +23,10 @@ function useDebounce<T>(value: T, delay: number): T {
 interface ActivityPanelProps {
   isOpen: boolean;
   onClose: () => void;
+  boardId?: string;
 }
 
-export default function ActivityPanel({ isOpen, onClose }: ActivityPanelProps) {
+export default function ActivityPanel({ isOpen, onClose, boardId }: ActivityPanelProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'created' | 'upvoted'>('created');
   const [notes, setNotes] = useState<any[]>([]);
@@ -38,14 +39,14 @@ export default function ActivityPanel({ isOpen, onClose }: ActivityPanelProps) {
     if (isOpen) {
       fetchActivity();
     }
-  }, [isOpen, activeTab, debouncedSearch]);
+  }, [isOpen, activeTab, debouncedSearch, boardId]);
 
   const fetchActivity = async () => {
     setIsLoading(true);
     setNotes([]);
     try {
       const fetchFn = activeTab === 'created' ? api.getCreatedNotes : api.getUpvotedNotes;
-      const response = await fetchFn(debouncedSearch);
+      const response = await fetchFn(debouncedSearch, true, boardId);
       if (response && response.results) {
         setNotes(response.results);
       }
@@ -80,8 +81,12 @@ export default function ActivityPanel({ isOpen, onClose }: ActivityPanelProps) {
             {/* Header */}
             <div className="flex items-center justify-between p-6 border-b border-grid bg-canvas/90 backdrop-blur-md">
               <div>
-                <h2 className="text-xl font-bold text-ink-primary">My Activity</h2>
-                <p className="text-xs text-ink-secondary mt-1">Track your contributions</p>
+                <h2 className="text-xl font-bold text-ink-primary">
+                  {boardId ? 'Workspace Activity' : 'Global Activity'}
+                </h2>
+                <p className="text-xs text-ink-secondary mt-1">
+                  {boardId ? 'Contributions on this board' : 'Track your contributions across Orbit'}
+                </p>
               </div>
               <button 
                 onClick={onClose}
@@ -151,7 +156,10 @@ export default function ActivityPanel({ isOpen, onClose }: ActivityPanelProps) {
                 <div className="flex flex-col items-center justify-center h-64 text-center p-6 border border-dashed border-grid rounded-sm opacity-60">
                   <p className="text-sm font-medium text-ink-secondary mb-1">No activity found</p>
                   <p className="text-xs text-ink-tertiary">
-                    {activeTab === 'created' ? "You haven't written any notes yet." : "You haven't upvoted anything yet."}
+                    {boardId 
+                      ? (activeTab === 'created' ? "You haven't written any notes on this board." : "You haven't upvoted anything on this board.")
+                      : (activeTab === 'created' ? "You haven't written any notes yet." : "You haven't upvoted anything yet.")
+                    }
                   </p>
                 </div>
               ) : (

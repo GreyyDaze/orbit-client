@@ -51,7 +51,7 @@ export default function BoardSettingsModal({
   onRefreshInvites
 }: BoardSettingsModalProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'general' | 'invites' | 'canvas' | 'danger'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'invites' | 'requests' | 'canvas' | 'danger'>('general');
   const [isLoading, setIsLoading] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -62,11 +62,14 @@ export default function BoardSettingsModal({
   const [confirmRevokeEmail, setConfirmRevokeEmail] = useState<string | null>(null);
   const [confirmRegenKey, setConfirmRegenKey] = useState(false);
   const [confirmDeleteBoard, setConfirmDeleteBoard] = useState(false);
+  const [accessRequests, setAccessRequests] = useState<any[]>([]);
+  const [isRequestsLoading, setIsRequestsLoading] = useState(false);
 
   // Initialize or reset token when modal state changes
   useEffect(() => {
     if (isOpen) {
       if (initialToken) setAdminToken(initialToken);
+      fetchRequests();
     } else {
       setAdminToken(null);
       setConfirmRevokeEmail(null);
@@ -74,6 +77,33 @@ export default function BoardSettingsModal({
       setConfirmDeleteBoard(false);
     }
   }, [isOpen, initialToken]);
+
+  const fetchRequests = async () => {
+    if (!isOpen) return;
+    setIsRequestsLoading(true);
+    try {
+      const data = await api.getAccessRequests(boardId, adminToken || undefined);
+      setAccessRequests(data || []);
+    } catch (err) {
+      console.error("Failed to fetch requests:", err);
+    } finally {
+      setIsRequestsLoading(false);
+    }
+  };
+
+  const handleRequestAction = async (requestId: number, status: 'APPROVED' | 'REJECTED') => {
+    setIsLoading(true);
+    try {
+      await api.handleAccessRequest(boardId, requestId, status, adminToken || undefined);
+      toast.success(`Request ${status.toLowerCase()}`);
+      fetchRequests();
+      onRefreshInvites?.();
+    } catch (err: any) {
+      toast.error(err.message || "Action failed");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   // Reset to 'general' if the current tab becomes hidden (e.g. invites on public board)
   useEffect(() => {
@@ -211,14 +241,14 @@ export default function BoardSettingsModal({
             </div>
 
             {/* Tabs */}
-            <div className="flex p-1 mx-6 mt-6 bg-grid rounded-sm gap-1">
-              {(['general', 'invites', 'canvas', 'danger'] as const)
-                .filter(tab => tab !== 'invites' || !isPublic)
+            <div className="flex p-1 mx-6 mt-6 bg-grid rounded-sm gap-1 overflow-x-auto no-scrollbar">
+              {(['general', 'invites', 'requests', 'canvas', 'danger'] as const)
+                .filter(tab => (tab !== 'invites' && tab !== 'requests') || !isPublic)
                 .map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
-                    className={`flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-sm transition-all cursor-pointer ${
+                    className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-sm transition-all cursor-pointer ${
                       activeTab === tab 
                         ? 'bg-canvas shadow-sm text-ink-primary' 
                         : 'text-ink-tertiary hover:text-ink-secondary'
@@ -409,6 +439,73 @@ export default function BoardSettingsModal({
                            </div>
                          )}
                        </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeTab === 'requests' && (
+                  <motion.div
+                    key="requests"
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 10 }}
+                    className="space-y-4"
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                       <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-tertiary">Access Requests</h4>
+                       {isRequestsLoading && <RefreshCw className="w-3 h-3 animate-spin text-ink-tertiary" />}
+                    </div>
+
+                    <div className="space-y-2 max-h-[300px] overflow-y-auto premium-scroll pr-2">
+                      {accessRequests.length > 0 ? accessRequests.map((req) => (
+                        <div key={req.id} className="p-4 bg-white border border-grid rounded-sm flex flex-col gap-3 shadow-sm hover:shadow-tactile transition-all">
+                           <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="w-8 h-8 rounded-full bg-ink-primary/5 flex items-center justify-center text-ink-primary text-[10px] font-mono">
+                                   {req.email?.charAt(0).toUpperCase() || '?'}
+                                </div>
+                                <div>
+                                   <div className="text-sm font-medium text-ink-primary">{req.email}</div>
+                                   <div className="text-[10px] text-ink-tertiary uppercase tracking-tighter italic">Requested {new Date(req.created_at).toLocaleDateString()}</div>
+                                </div>
+                              </div>
+                           </div>
+                           
+                           {req.message && (
+                             <div className="p-2.5 bg-canvas/50 border-l-2 border-ink-primary/10 text-[11px] text-ink-secondary italic font-serif leading-relaxed">
+                               "{req.message}"
+                             </div>
+                           )}
+
+                           <div className="flex gap-2 pt-1 border-t border-grid/50 mt-1">
+                              <button
+                                onClick={() => handleRequestAction(req.id, 'APPROVED')}
+                                disabled={isLoading}
+                                className="flex-1 py-2 bg-black text-white text-[10px] font-bold uppercase tracking-widest rounded-sm hover:scale-[1.02] active:scale-98 transition-all disabled:opacity-50 cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                onClick={() => handleRequestAction(req.id, 'REJECTED')}
+                                disabled={isLoading}
+                                className="flex-1 py-2 border border-grid text-ink-tertiary text-[10px] font-bold uppercase tracking-widest rounded-sm hover:bg-red-50 hover:text-red-500 hover:border-red-100 transition-all disabled:opacity-50 cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                           </div>
+                        </div>
+                      )) : !isRequestsLoading ? (
+                        <div className="py-12 text-center border border-dashed border-grid rounded-sm space-y-3">
+                           <ShieldAlert className="w-8 h-8 text-stone-200 mx-auto" />
+                           <p className="text-[11px] text-ink-tertiary italic max-w-[200px] mx-auto leading-relaxed">
+                             "No spirits are currently knocking at the gate of this workspace."
+                           </p>
+                        </div>
+                      ) : (
+                        <div className="py-12 flex justify-center">
+                           <RefreshCw className="w-6 h-6 animate-spin text-ink-tertiary/20" />
+                        </div>
+                      )}
                     </div>
                   </motion.div>
                 )}

@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface WebSocketMessage {
-  type: 'NOTE_CREATED' | 'NOTE_UPDATED' | 'NOTE_DELETED';
+  type: 'NOTE_CREATED' | 'NOTE_UPDATED' | 'NOTE_DELETED' | 'BOARD_UPDATED' | 'BOARD_DELETED' | 'ACCESS_GRANTED' | 'ACCESS_REJECTED';
   payload: any;
 }
 
@@ -50,18 +50,48 @@ export function useBoardSocket(boardId: string) {
       };
 
       socket.onerror = (error) => {
-        console.error('[WS] Socket error details:', {
-          url: wsUrl,
-          readyState: socket.readyState,
-          error
-        });
+        // console.error('[WS] Socket error details:', {
+        //   url: wsUrl,
+        //   readyState: socket.readyState,
+        //   error
+        // });
       };
     };
 
     const handleMessage = (message: WebSocketMessage) => {
       const { type, payload } = message;
       
-      // Use setQueriesData to update ALL matching note queries (with any search/adminToken)
+      // 1. Handle Board-Level Global Events (Outside of Note Query Update)
+      if (type === 'BOARD_UPDATED') {
+        queryClient.setQueriesData(
+          { queryKey: ['board', boardId], exact: false },
+          (oldBoard: any) => oldBoard ? { ...oldBoard, ...payload } : oldBoard
+        );
+        return;
+      }
+
+      if (type === 'BOARD_DELETED') {
+        window.dispatchEvent(new CustomEvent('board-deleted', { detail: { boardId: payload.id } }));
+        return;
+      }
+
+      if (type === 'ACCESS_GRANTED') {
+        queryClient.invalidateQueries({ queryKey: ['board', boardId] });
+        queryClient.invalidateQueries({ queryKey: ['notes', boardId] });
+        return;
+      }
+
+      if (type === 'ACCESS_REJECTED') {
+        window.dispatchEvent(new CustomEvent('access-rejected', { 
+          detail: { 
+            email: payload.email,
+            ghostId: payload.ghost_id
+          } 
+        }));
+        return;
+      }
+      
+      // 2. Handle Note-Specific Events
       queryClient.setQueriesData(
         { queryKey: ['notes', boardId], exact: false },
         (oldNotes: any[] | undefined) => {
@@ -76,27 +106,21 @@ export function useBoardSocket(boardId: string) {
               return oldNotes.map(note => {
                 if (note.id !== payload.id) return note;
                 
-                // Only update if something meaningful changed to prevent render spam
                 const hasChanged = 
                   note.content !== payload.content || 
                   note.position_x !== payload.position_x || 
                   note.position_y !== payload.position_y ||
-                  note.upvotes !== payload.upvotes;
+                  note.upvotes !== payload.upvotes ||
+                  note.is_anonymous_to_public !== payload.is_anonymous_to_public ||
+                  note.author_label !== payload.author_label;
 
                 if (!hasChanged) return note;
 
-                // Sanitize payload: Remove user-specific flags that should NOT be updated via broadcast
                 const { is_upvoted, is_author, ...safePayload } = payload;
-
-                return { 
-                  ...note, 
-                  ...safePayload,
-                  // upvotes (count) IS allowed to update from safePayload
-                };
+                return { ...note, ...safePayload };
               });
               
             case 'NOTE_DELETED':
-              if (!oldNotes.find(n => n.id === payload.id)) return oldNotes;
               return oldNotes.filter(note => note.id !== payload.id);
               
             default:
