@@ -7,8 +7,10 @@ The frontend interface for **Orbit**, an anonymous feedback board system designe
 - **Anonymous Feedback**: Users can post notes anonymously using a generated "Ghost ID".
 - **Real-Time Updates**: Live reflection of new notes, moves, and edits via WebSockets.
 - **Interactive Canvas**: Drag-and-drop notes on an infinite-feeling canvas (Framer Motion).
-- **Admin Control**: Board creators (Master Key holders) can manage the board, toggle their identity (Admin vs Unknown), and reorganize notes.
-- **Optimistic UI**: Instant interactions for upvotes and edits.
+- **Admin Control**: Board creators can manage the board, toggle their identity, and reorganize notes.
+- **Pro Tier**: Tiered pricing system with premium status indicators and custom dashboard badges.
+- **Stripe Checkout**: Seamless payment integration with automated account-linking guards.
+- **Optimistic UI**: Instant interactions for upvotes, edits, and note placement.
 
 ## 🛠 Tech Stack
 

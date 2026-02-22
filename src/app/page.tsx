@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, ArrowRight, Loader2, Search, Clock, Orbit, LogIn, User as UserIcon, LogOut, LayoutGrid, Activity } from "lucide-react";
+import { Plus, ArrowRight, Loader2, Search, Clock, Orbit, LogIn, User as UserIcon, LogOut, LayoutGrid, Activity, Zap, Star } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
@@ -12,10 +12,13 @@ import ProfileModal from "@/components/auth/ProfileModal";
 import ActivityPanel from "@/components/board/ActivityPanel";
 
 import { useDebounce } from "@/hooks/useDebounce";
+import { useGhostProfile } from "@/hooks/useGhostProfile";
+import { toast } from "sonner";
 
 export default function LandingPage() {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { data: profile } = useGhostProfile();
   const [isCreating, setIsCreating] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -86,7 +89,18 @@ export default function LandingPage() {
         router.push(`/board/${board.id}?new=true`);
       }
 
-    } catch (err) {
+    } catch (err: any) {
+      if (err.code === 'limit_reached') {
+        toast.error("Free Tier Limit Reached", {
+          description: "You can only maintain 2 active boards. Upgrade to Pro for unlimited workspaces.",
+          action: {
+            label: "Upgrade",
+            onClick: () => router.push('/pricing')
+          }
+        });
+      } else {
+        toast.error("Failed to initiate board. Protocol error.");
+      }
       console.error("Failed to create board:", err);
     } finally {
       setIsCreating(false);
@@ -104,10 +118,22 @@ export default function LandingPage() {
         </Link>
 
         <div className="flex items-center gap-4">
-          <Link href="/discover" className="text-[10px] font-bold uppercase tracking-widest text-ink-secondary hover:text-ink-primary transition-all flex items-center gap-2">
+          <Link href="/discover" className="text-[10px] font-bold uppercase tracking-widest text-ink-secondary hover:text-ink-primary transition-all flex items-center gap-2 text-nowrap">
             <Search className="w-3 h-3" />
             Discover
           </Link>
+
+          {!profile?.is_pro ? (
+            <Link href="/pricing" className="text-[10px] font-bold uppercase tracking-widest text-amber-600 hover:text-amber-700 transition-all flex items-center gap-2 group text-nowrap">
+              <Zap className="w-3 h-3 fill-amber-600 group-hover:scale-110 transition-transform" />
+              Upgrade
+            </Link>
+          ) : (
+            <div className="px-2 py-0.5 bg-ink-primary text-white text-[8px] font-bold uppercase tracking-widest rounded-full flex items-center gap-1">
+              <Star className="w-2.5 h-2.5 fill-white" />
+              Pro
+            </div>
+          )}
           
           {user ? (
             <div className="flex items-center gap-3">

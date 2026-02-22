@@ -5,8 +5,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useGhostIdentity } from '@/hooks/useGhostIdentity';
 import DiscoveryCard from '@/components/DiscoveryCard';
-import { Orbit, Plus, LayoutGrid, Clock, Users, Shield, ArrowRight, Loader2 } from 'lucide-react';
+import { Orbit, Plus, LayoutGrid, Clock, Users, Shield, ArrowRight, Loader2, Zap, Star } from 'lucide-react';
 import Link from 'next/link';
+import { useGhostProfile } from '@/hooks/useGhostProfile';
+import { toast } from 'sonner';
+import { api } from '@/lib/api';
 
 interface Board {
   id: string;
@@ -21,6 +24,7 @@ interface Board {
 export default function DashboardPage() {
   const router = useRouter();
   const { ghostId } = useGhostIdentity();
+  const { data: profile } = useGhostProfile();
   const [activeTab, setActiveTab] = useState<'owned' | 'invited' | 'history'>('owned');
   
   const [boards, setBoards] = useState<Board[]>([]);
@@ -101,11 +105,39 @@ export default function DashboardPage() {
           </Link>
           
           <div className="flex items-center gap-8">
+            {!profile?.is_pro ? (
+              <Link href="/pricing" className="text-[10px] font-bold uppercase tracking-widest text-amber-600 hover:text-amber-700 transition-all flex items-center gap-2 group text-nowrap">
+                <Zap className="w-3 h-3 fill-amber-600 group-hover:scale-110 transition-transform" />
+                Upgrade
+              </Link>
+            ) : (
+              <div className="px-2 py-0.5 bg-ink-primary text-white text-[8px] font-bold uppercase tracking-widest rounded-full flex items-center gap-1">
+                <Star className="w-2.5 h-2.5 fill-white" />
+                Pro
+              </div>
+            )}
             <Link href="/discover" className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-secondary hover:text-ink-primary transition-colors cursor-pointer">
               Public Gallery
             </Link>
             <div className="h-4 w-px bg-grid" />
-            <button className="px-4 py-2 bg-ink-primary text-white text-[10px] font-bold uppercase tracking-[0.2em] rounded-sm hover:bg-ink-secondary transition-all cursor-pointer">
+            <button 
+              onClick={async () => {
+                try {
+                  const data = await api.createBoard({ title: "New Workspace" });
+                  router.push(`/board/${data.board.id}?admin=${data.secret_admin_token}&new=true`);
+                } catch (err: any) {
+                  if (err.code === 'limit_reached') {
+                    toast.error("Free Tier Limit Reached", {
+                      description: "Upgrade to Pro for unlimited workspaces.",
+                      action: { label: "Upgrade", onClick: () => router.push('/pricing') }
+                    });
+                  } else {
+                    toast.error("Failed to initiate board.");
+                  }
+                }
+              }}
+              className="px-4 py-2 bg-ink-primary text-white text-[10px] font-bold uppercase tracking-[0.2em] rounded-sm hover:bg-ink-secondary transition-all cursor-pointer"
+            >
               Launch Board
             </button>
           </div>

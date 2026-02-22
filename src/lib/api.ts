@@ -165,6 +165,13 @@ export const api = {
   updateProfile: (data: { username: string }) =>
     fetchWithAuth('/identity/profile/', { method: 'PATCH', body: data }),
 
+  // --- Payments ---
+  createCheckoutSession: () =>
+    fetchWithAuth('/payments/create-checkout-session/', { method: 'POST' }),
+
+  getGhostProfile: () => 
+    fetchWithAuth('/identity/ghost/me/'),
+
   // --- Boards ---
   getBoard: (id: string, adminToken?: string) => 
     fetchWithAuth(`/workspace/boards/${id}/`, { token: adminToken }),
