@@ -23,7 +23,7 @@ The frontend is built for **High-Fidelity Interaction**:
 
 ## 🛠 Tech Stack
 
-- **Framework**: [Next.js 14](https://nextjs.org/) (App Router)
+- **Framework**: [Next.js 16](https://nextjs.org/) (App Router)
 - **Styling**: [TailwindCSS](https://tailwindcss.com/) + Custom Design System
 - **Animation**: [Framer Motion](https://www.framer.com/motion/)
 - **Icons**: [Lucide React](https://lucide.dev/)
